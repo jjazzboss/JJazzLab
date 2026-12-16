@@ -25,6 +25,7 @@
 package org.jjazz.song;
 
 import java.beans.PropertyChangeEvent;
+import java.nio.file.Path;
 import java.text.ParseException;
 import java.util.ArrayList;
 import java.util.List;
@@ -46,6 +47,7 @@ import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.BeforeAll;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.TestInfo;
+import org.junit.jupiter.api.io.TempDir;
 
 import static org.junit.jupiter.api.Assertions.*;
 
@@ -112,6 +114,35 @@ public class SongImplTest
         undoAll();
 
         assertEquals(0, song.getUserPhraseNames().size(), "Expected 0 user phrases, found userPhraseNames=" + song.getUserPhraseNames());
+    }
+
+    @Test
+    public void testCommentsMarkSongModified(@TempDir Path directory) throws Exception
+    {
+        song.setSaveNeeded(false);
+        List<PropertyChangeEvent> events = new ArrayList<>();
+        song.addPropertyChangeListener(events::add);
+        var comments = "Practice the bridge";
+
+        song.setComments(comments);
+
+        assertEquals(comments, song.getComments());
+        assertTrue(song.isSaveNeeded());
+        var modifiedEvent = getSinglePropertyEvent(events, Song.PROP_MODIFIED_OR_SAVED_OR_RESET);
+        assertEquals(Boolean.TRUE, modifiedEvent.getNewValue());
+
+        var file = directory.resolve("Test-Song.sng").toFile();
+        song.saveToFile(file, false);
+        assertFalse(song.isSaveNeeded());
+        var reloaded = SongFactory.getDefault().loadFromFile(file);
+        assertEquals(comments, reloaded.getComments());
+        assertFalse(reloaded.isSaveNeeded());
+
+        events.clear();
+        song.setComments(comments);
+
+        assertFalse(song.isSaveNeeded());
+        assertTrue(events.isEmpty());
     }
 
     @Test
