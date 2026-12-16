@@ -497,9 +497,15 @@ public class SongImpl implements Serializable, PropertyChangeListener, Song
         performWriteAPImethod(() -> 
         {
             final String oldComments = comments;
+            if (oldComments.equals(newComments))
+            {
+                return WriteOperationResults.of(null);
+            }
             comments = newComments;
+            saveNeeded = true;
 
             var event = new SongPropertyChangeEvent(this, PROP_COMMENTS, oldComments, newComments);
+            event.addRelatedPropertyChanges(List.of(new PropertyChangeEvent(this, PROP_MODIFIED_OR_SAVED_OR_RESET, false, true)));
             return WriteOperationResults.of(event, null);
         });
     }
