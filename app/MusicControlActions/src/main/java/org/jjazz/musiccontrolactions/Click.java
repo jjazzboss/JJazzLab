@@ -62,16 +62,15 @@ public class Click extends BooleanStateAction implements PropertyChangeListener,
 
     public Click()
     {
-        setBooleanState(false);
-
         putValue(Action.SMALL_ICON, new ImageIcon(getClass().getResource("/org/jjazz/musiccontrolactions/resources/Click-OFF-24x24.png")));     
         putValue(Action.LARGE_ICON_KEY, new ImageIcon(getClass().getResource("/org/jjazz/musiccontrolactions/resources/Click-ON-24x24.png")));   
         putValue("JJazzDisabledIcon", new ImageIcon(getClass().getResource("/org/jjazz/musiccontrolactions/resources/ClickDisabled-24x24.png")));   
         putValue(Action.SHORT_DESCRIPTION, ResUtil.getString(getClass(),"CTL_ClickTooltip"));   
         putValue("hideActionText", true);       
 
-        // Listen to click state and position changes
-        PlaybackSettings.getInstance().addPropertyChangeListener(this);
+        var playbackSettings = PlaybackSettings.getInstance();
+        playbackSettings.addPropertyChangeListener(this);
+        setBooleanState(playbackSettings.isPlaybackClickEnabled());
 
         // Listen to the Midi active song changes
         ActiveSongManager.getDefault().addPropertyListener(this);
