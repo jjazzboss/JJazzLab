@@ -513,6 +513,18 @@ public class YamJJazzRhythmGenerator implements MusicGenerator
             }
 
 
+            // Split the source phrase in potentially 3 note ranges (SFF2 support). This must be done once for all chord symbols:
+            // fixNoteOnTransitions() recognizes a note held over a chord change by its parent note, which must then be the same
+            // NoteEvent instance under each chord symbol.
+            final SourcePhrase pSrcLow = cTab.ctb2Low == null ? null
+                    : pSrc.getProcessedPhrase(ne -> ne.getPitch() < cTab.getCtb2MiddeLowPitch(), ne -> ne.clone());
+            final SourcePhrase pSrcMain = cTab.isSingleCtb2() ? null
+                    : pSrc.getProcessedPhrase(ne -> ne.getPitch() >= cTab.getCtb2MiddeLowPitch() && ne.getPitch() <= cTab.getCtb2MiddeHighPitch(),
+                            ne -> ne.clone());
+            final SourcePhrase pSrcHigh = cTab.ctb2High == null ? null
+                    : pSrc.getProcessedPhrase(ne -> ne.getPitch() > cTab.getCtb2MiddeHighPitch(), ne -> ne.clone());
+
+
             // The destination phrase for this source phrase, eg for all chord symbols
             Phrase pDest = new Phrase(0, at.isDrums());          // channel is not important since phrase will be merged later to pRes                                      
 
@@ -558,14 +570,13 @@ public class YamJJazzRhythmGenerator implements MusicGenerator
                 Phrase pDestOneCs = new Phrase(0, at.isDrums()); // Channel not important here since phrase will be merged into another phrase
 
 
-                // Split the source phrase in potentially 3 notes range (SFF2 support)
+                // Process the potentially 3 notes ranges of the source phrase (SFF2 support)
                 // Low range
                 if (cTab.ctb2Low != null)
                 {
                     // There is specific ctb2 settings for the lowest range of notes
                     LOGGER.log(LogLevel, "getOneAccTypePhraseOneShortChordSequence() Processing SFF2 ctb2 low range at={0}", at);
                     Ctb2ChannelSettings ctb2 = cTab.ctb2Low;
-                    SourcePhrase pSrcLow = pSrc.getProcessedPhrase(ne -> ne.getPitch() < cTab.getCtb2MiddeLowPitch(), ne -> ne.clone());
 
                     if (ctb2.ntt == NoteTranspositionTable.BYPASS && ctb2.ntr == NoteTranspositionRule.ROOT_FIXED)
                     {
@@ -592,9 +603,6 @@ public class YamJJazzRhythmGenerator implements MusicGenerator
                     // There is also a low or high range too
                     LOGGER.log(LogLevel, "getOneAccTypePhraseOneShortChordSequence() Processing SFF2 ctb2 middle range at={0}", at);
                     Ctb2ChannelSettings ctb2 = cTab.ctb2Main;
-                    SourcePhrase pSrcMain = pSrc.getProcessedPhrase(ne -> ne.getPitch() >= cTab.getCtb2MiddeLowPitch()
-                            && ne.getPitch() <= cTab.getCtb2MiddeHighPitch(),
-                            ne -> ne.clone());
 
                     if (ctb2.ntt == NoteTranspositionTable.BYPASS && ctb2.ntr == NoteTranspositionRule.ROOT_FIXED)
                     {
@@ -616,7 +624,6 @@ public class YamJJazzRhythmGenerator implements MusicGenerator
                     // There is specific ctb2 settings for the highest range of notes
                     LOGGER.log(LogLevel, "getOneAccTypePhraseOneShortChordSequence() Processing SFF2 ctb2 high range at={0}", at);
                     Ctb2ChannelSettings ctb2 = cTab.ctb2High;
-                    SourcePhrase pSrcHigh = pSrc.getProcessedPhrase(ne -> ne.getPitch() > cTab.getCtb2MiddeHighPitch(), ne -> ne.clone());
 
                     if (ctb2.ntt == NoteTranspositionTable.BYPASS && ctb2.ntr == NoteTranspositionRule.ROOT_FIXED)
                     {
