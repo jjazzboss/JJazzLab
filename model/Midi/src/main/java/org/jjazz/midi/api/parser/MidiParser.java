@@ -46,7 +46,9 @@
  */
 package org.jjazz.midi.api.parser;
 
+import java.util.ArrayDeque;
 import java.util.ArrayList;
+import java.util.Deque;
 import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
@@ -91,7 +93,10 @@ public class MidiParser
         public void parseUnhandledMidiEvent(MidiEvent me, MidiParser mp);
     }
 
-    private List<Map<Byte, TempNote>> noteCache;
+    /**
+     * For each channel, the notes of each key which still wait for their Note Off, oldest first.
+     */
+    private List<Map<Byte, Deque<TempNote>>> noteCache;
     private int resolutionTicksPerBeat;
     private int tempoBPM = 120;
     private int currentChannel = -1;
@@ -156,13 +161,13 @@ public class MidiParser
 
     private void initNoteCache()
     {
-        noteCache = new ArrayList<Map<Byte, TempNote>>();
+        noteCache = new ArrayList<Map<Byte, Deque<TempNote>>>();
         this.currentTimeInBeats = new double[16];
         this.expectedTimeInBeats = new double[16];
 
         for (int i = 0; i < 16; i++)
         {
-            noteCache.add(new HashMap<Byte, TempNote>());
+            noteCache.add(new HashMap<Byte, Deque<TempNote>>());
             this.currentTimeInBeats[i] = 0.0d;
             this.expectedTimeInBeats[i] = 0.0d;
         }
@@ -373,13 +378,23 @@ public class MidiParser
             return;
         }
 
-        TempNote tempNote = noteCache.get(channel).get(note);
-        if (tempNote == null)
+        Deque<TempNote> tempNotes = noteCache.get(channel).get(note);
+        if (tempNotes == null)
         {
             // A note was turned off when that note was never indicated as having been turned on
             return;
         }
-        noteCache.get(channel).remove(note);
+        // A Note Off belongs to the oldest note of its key
+        TempNote tempNote = tempNotes.removeFirst();
+        if (tempNotes.isEmpty())
+        {
+            noteCache.get(channel).remove(note);
+        }
+        if (tempNote.endedByNoteOn)
+        {
+            // The note was already fired by noteOn() when its key was played again
+            return;
+        }
         float startTime = getDurationInBeats(tempNote.startTick);
         this.currentTimeInBeats[this.currentChannel] = startTime;
 
@@ -455,13 +470,27 @@ public class MidiParser
             return;
         }
 
-        if (noteCache.get(channel).get(note) != null)
+        Deque<TempNote> tempNotes = noteCache.get(channel).get(note);
+        if (tempNotes == null)
         {
-            // The note already existed in the cache! Nothing to do about it now. This shouldn't happen.
+            tempNotes = new ArrayDeque<>();
+            noteCache.get(channel).put(note, tempNotes);
         } else
         {
-            noteCache.get(channel).put(note, new TempNote(event.getTick(), noteOnVelocity));
+            // The key is played again while its previous note still sounds, e.g. a note which ends a few ticks after the next one
+            // has started. The previous note ends here, so that both notes are kept and notes of the same key never overlap.
+            // Its own Note Off is still to come: noteOff() will skip it, so that it does not end the new note.
+            TempNote prevTempNote = tempNotes.getLast();
+            prevTempNote.endedByNoteOn = true;
+            float durationInBeats = getDurationInBeats(event.getTick() - prevTempNote.startTick);
+            if (durationInBeats > 0)
+            {
+                checkChannel(channel);      // parseShortMessage() does not do it for a Note On
+                Note noteObject = new Note(note, durationInBeats, prevTempNote.noteOnVelocity);
+                fireNoteParsed(noteObject, getDurationInBeats(prevTempNote.startTick));
+            }
         }
+        tempNotes.addLast(new TempNote(event.getTick(), noteOnVelocity));
     }
 
     private void polyphonicAftertouch(int channel, MidiEvent event)
@@ -729,6 +758,10 @@ public class MidiParser
 
         long startTick;
         byte noteOnVelocity;
+        /**
+         * True if the note was ended by the next Note On of its key, before its own Note Off.
+         */
+        boolean endedByNoteOn;
 
         public TempNote(long startTick, byte noteOnVelocity)
         {
