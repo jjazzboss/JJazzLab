@@ -27,7 +27,6 @@ import org.jjazz.phrase.api.Phrase;
 import org.jjazz.phrase.api.NoteEvent;
 import java.util.ArrayList;
 import java.util.Arrays;
-import java.util.Collection;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Map;
@@ -288,7 +287,10 @@ public class PhraseUtilities
 
         }
 
-        Collection<Degree> destDegrees = mapSrcDestDegrees.values();
+        // Sorted, because the map's own order follows the hash codes of the Degree enum, which can differ from one run of the
+        // program to the next. Of several equally good voicings below the lowest is kept, and of equally low ones the first, so
+        // without a fixed order the same song could be arranged in two ways.
+        List<Degree> destDegrees = mapSrcDestDegrees.values().stream().sorted().toList();
 
 
         LOGGER.log(Level.FINE, "fitChordPhrase2ChordSymbol()   mapSrcDestDegrees={0}", mapSrcDestDegrees);
@@ -322,7 +324,7 @@ public class PhraseUtilities
             // Try with startnote below
             Chord destChord = pSrcChord.computeParallelChord(relPitches, false);   // in some cases destChord size may be smaller than relPitches size
             int score = computeChordMatchingScore(pSrcChord, destChord, ecsDest);
-            if (bestDestChord == null || score < bestScore)
+            if (bestDestChord == null || score < bestScore || (score == bestScore && isLower(destChord, bestDestChord)))
             {
                 bestDestChord = destChord;
                 bestScore = score;
@@ -332,7 +334,7 @@ public class PhraseUtilities
             // Try with startnote above
             destChord = pSrcChord.computeParallelChord(relPitches, true);
             score = computeChordMatchingScore(pSrcChord, destChord, ecsDest);
-            if (score < bestScore)
+            if (score < bestScore || (score == bestScore && isLower(destChord, bestDestChord)))
             {
                 bestDestChord = destChord;
                 bestScore = score;
@@ -386,6 +388,17 @@ public class PhraseUtilities
     //==================================================================================================
     // Private methods
     //==================================================================================================
+    /**
+     * Settle which of two voicings with the same score to use.
+     *
+     * @return True if c1 lies lower than c2 on the whole. False if the chords do not have the same number of notes.
+     */
+    static private boolean isLower(Chord c1, Chord c2)
+    {
+        return c1.size() == c2.size()
+                && c1.getNotes().stream().mapToInt(Note::getPitch).sum() < c2.getNotes().stream().mapToInt(Note::getPitch).sum();
+    }
+
     /**
      * Compute a score indicating the "compatibility" between the notes of the 2 chords for chord-oriented voicings or melodies.
      * <p>
